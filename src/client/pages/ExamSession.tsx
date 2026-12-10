@@ -2,8 +2,8 @@ import { Mic, Send, Volume2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ActiveWord, AnswerResponse, Method, SessionState } from '../../shared/api';
 import { fmtSecs, LevelMeter, StepsHint, TypeBox, TypingNote } from '../components/Answer';
-import { SessionBar } from '../components/SessionBar';
-import { Alert, Button, Card, cx, Modal, Spinner } from '../components/ui';
+import { QuitDialog, SessionBar } from '../components/SessionBar';
+import { Alert, Button, Card, cx, Spinner } from '../components/ui';
 import { api, ApiError, apiRetry } from '../lib/api';
 import { playClip, prefetch, sleep, stopAudio } from '../lib/audio';
 import { keepAudio } from '../lib/keptAudio';
@@ -17,11 +17,13 @@ export function ExamSession({
   method,
   setMethod,
   onFinish,
+  onWithdraw,
 }: {
   initial: SessionState;
   method: Method;
   setMethod: (m: Method) => void;
   onFinish: (endEarly: boolean) => Promise<void>;
+  onWithdraw: () => Promise<void>;
 }) {
   const s = initial.session;
   const t = initial.timing;
@@ -34,7 +36,8 @@ export function ExamSession({
   const [audioWarn, setAudioWarn] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [quit, setQuit] = useState(false);
-  const [ending, setEnding] = useState(false);
+  const [, setEnding] = useState(false);
+  const [leaving, setLeaving] = useState<'end' | 'withdraw' | null>(null);
   const rec = useRecorder(t.examAnswerSeconds + 5);
   const typeRef = useRef<HTMLInputElement>(null);
   const typedRef = useRef('');
@@ -189,7 +192,21 @@ export function ExamSession({
     if (lastPayload.current) void send(lastPayload.current.idx, lastPayload.current.body);
   };
 
+  const withdraw = async () => {
+    setLeaving('withdraw');
+    busy.current = true; // no auto-submit while leaving
+    if (timer.current) window.clearInterval(timer.current);
+    stopAudio();
+    rec.cancel();
+    try {
+      await onWithdraw();
+    } catch {
+      setLeaving(null);
+    }
+  };
+
   const end = async () => {
+    setLeaving('end');
     setEnding(true);
     if (timer.current) window.clearInterval(timer.current);
     stopAudio();
@@ -307,23 +324,16 @@ export function ExamSession({
         </Card>
       </div>
 
-      <Modal
+      <QuitDialog
         open={quit}
         onClose={() => setQuit(false)}
-        title="Quit the exam?"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setQuit(false)}>
-              Keep going
-            </Button>
-            <Button variant="danger" onClick={() => void end()} loading={ending}>
-              Quit and see results
-            </Button>
-          </>
-        }
-      >
-        <p className="text-ink-600">The exam ends now. Words you have not answered will not count. The timer keeps running while this box is open.</p>
-      </Modal>
+        mode="exam"
+        answered={word.idx}
+        total={s.total}
+        busy={leaving}
+        onEnd={() => void end()}
+        onWithdraw={() => void withdraw()}
+      />
     </>
   );
 }

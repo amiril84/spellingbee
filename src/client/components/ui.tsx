@@ -56,7 +56,11 @@ export function Spinner({ className }: { className?: string }) {
 }
 
 export function Card({ className, children, as: As = 'div' }: { className?: string; children: ReactNode; as?: 'div' | 'section' | 'article' }) {
-  return <As className={cx('rounded-2xl bg-white shadow-card ring-1 ring-cream-200', className)}>{children}</As>;
+  // a background or ring colour passed in replaces the default (otherwise CSS order decides)
+  const c = className ?? '';
+  return (
+    <As className={cx('rounded-2xl shadow-card ring-1', !/(^|\s)bg-/.test(c) && 'bg-white', !/(^|\s)ring-(?!\d|inset)[a-z]/.test(c) && 'ring-cream-200', className)}>{children}</As>
+  );
 }
 
 type Tone = 'neutral' | 'honey' | 'leaf' | 'berry' | 'sky' | 'dark';

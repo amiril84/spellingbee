@@ -8,6 +8,7 @@ import { fail, now } from '../lib/http';
 import {
   aiCallsToday,
   loadSession,
+  recomputeWordStats,
   refreshCounters,
   scoreAttempt,
   sessionState,
@@ -183,7 +184,9 @@ practice.post('/sessions/:id/words/:idx/answer', async (c) => {
       (async () => {
         try {
           const v = await scoreAttempt(c.env, meta, input, useAi);
-          await updateWordStats(c.env, user.id, a.word_id, v.verdict);
+          // the learner may have withdrawn the exam while this answer was being scored
+          const still = await c.env.DB.prepare('SELECT 1 FROM attempts WHERE id=?').bind(a.id).first();
+          if (still) await updateWordStats(c.env, user.id, a.word_id, v.verdict);
         } catch (e) {
           console.error('exam scoring failed', e instanceof AiError ? `${e.provider}: ${e.message}` : String(e));
           await c.env.DB.prepare("UPDATE attempts SET verdict='not_scored' WHERE id=? AND verdict='pending'").bind(a.id).run();
@@ -280,6 +283,23 @@ practice.post('/sessions/:id/finish', async (c) => {
   await refreshCounters(c.env, s!.id);
   const fresh = (await loadSession(c.env, s!.id, c.get('user').id))!;
   return c.json(await sessionState(c.env, fresh));
+});
+
+/** Withdraw: leave without saving. The session and its answers are removed and do not count anywhere. */
+practice.post('/sessions/:id/withdraw', async (c) => {
+  const user = c.get('user');
+  const s = await loadSession(c.env, c.req.param('id')!, user.id);
+  if (!s) fail(404, 'not_found', 'This practice session was not found.');
+  if (s!.status !== 'active') fail(409, 'session_closed', 'This session has already ended, so it can no longer be withdrawn.');
+  const touched = await c.env.DB.prepare("SELECT DISTINCT word_id FROM attempts WHERE session_id=? AND verdict IN ('correct','incorrect','no_answer')")
+    .bind(s!.id)
+    .all<{ word_id: string }>();
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM attempts WHERE session_id=?').bind(s!.id),
+    c.env.DB.prepare('DELETE FROM practice_sessions WHERE id=?').bind(s!.id),
+  ]);
+  await recomputeWordStats(c.env, user.id, touched.results.map((r) => r.word_id));
+  return c.json({ ok: true });
 });
 
 /** Exam resume: the word that was interrupted counts as "No answer". */

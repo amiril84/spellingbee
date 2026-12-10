@@ -179,6 +179,19 @@ export async function updateWordStats(env: Env, userId: string, wordId: string, 
     .run();
 }
 
+/** Rebuild word stats from the attempts that remain (used after a session is withdrawn). */
+export async function recomputeWordStats(env: Env, userId: string, wordIds: string[]) {
+  for (const wordId of [...new Set(wordIds)]) {
+    await env.DB.prepare('DELETE FROM word_stats WHERE user_id=? AND word_id=?').bind(userId, wordId).run();
+    const rows = await env.DB.prepare(
+      "SELECT verdict FROM attempts WHERE user_id=? AND word_id=? AND verdict IN ('correct','incorrect','no_answer') ORDER BY COALESCE(scored_at, created_at)",
+    )
+      .bind(userId, wordId)
+      .all<{ verdict: AttemptResult['verdict'] }>();
+    for (const r of rows.results) await updateWordStats(env, userId, wordId, r.verdict);
+  }
+}
+
 export async function aiCallsToday(env: Env, userId: string): Promise<number> {
   const r = await env.DB.prepare('SELECT COUNT(DISTINCT attempt_id) AS n FROM ai_calls WHERE user_id=? AND created_at>=?')
     .bind(userId, startOfDayWib())

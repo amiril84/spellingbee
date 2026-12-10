@@ -1,10 +1,10 @@
 import { ArrowRight, BookOpen, Keyboard, RotateCcw, SkipForward, Volume2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ActiveWord, AnswerResponse, AttemptResult, Method, SessionState } from '../../shared/api';
-import { SpeakPanel, TypeBox, TypingNote } from '../components/Answer';
+import { Checking, SpeakPanel, TypeBox, TypingNote } from '../components/Answer';
 import { ResultCard } from '../components/ResultCard';
-import { SessionBar } from '../components/SessionBar';
-import { Alert, Button, Card, cx, Modal } from '../components/ui';
+import { QuitDialog, SessionBar } from '../components/SessionBar';
+import { Alert, Button, Card, cx } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { playClip, prefetch, stopAudio } from '../lib/audio';
 import { isSilent } from '../lib/recorder';
@@ -16,12 +16,14 @@ export function StudySession({
   setMethod,
   canUseVoice,
   onFinish,
+  onWithdraw,
 }: {
   initial: SessionState;
   method: Method;
   setMethod: (m: Method) => void;
   canUseVoice: boolean;
   onFinish: (endEarly: boolean) => Promise<void>;
+  onWithdraw: () => Promise<void>;
 }) {
   const s = initial.session;
   const t = initial.timing;
@@ -37,6 +39,7 @@ export function StudySession({
   const [score, setScore] = useState({ correct: s.correct, answered: s.answered });
   const [quit, setQuit] = useState(false);
   const [ending, setEnding] = useState(false);
+  const [leaving, setLeaving] = useState<'end' | 'withdraw' | null>(null);
   const shownAt = useRef(performance.now());
   const typeRef = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
@@ -175,7 +178,19 @@ export function StudySession({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const withdraw = async () => {
+    setLeaving('withdraw');
+    stopAudio();
+    rec.cancel();
+    try {
+      await onWithdraw();
+    } catch {
+      setLeaving(null);
+    }
+  };
+
   const end = async () => {
+    setLeaving('end');
     setEnding(true);
     stopAudio();
     rec.cancel();
@@ -237,7 +252,9 @@ export function StudySession({
           <div className="my-6 h-px bg-cream-200" />
 
           {/* Answer */}
-          {!result || canRetry ? (
+          {submitting && !canRetry ? (
+            <Checking method={method} />
+          ) : !result || canRetry ? (
             <div className="space-y-4">
               {canRetry && result && (
                 <Alert tone="honey" title="We couldn't hear that clearly">
@@ -289,23 +306,16 @@ export function StudySession({
         </Card>
       </div>
 
-      <Modal
+      <QuitDialog
         open={quit}
         onClose={() => setQuit(false)}
-        title="End this session?"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setQuit(false)}>
-              Keep practising
-            </Button>
-            <Button variant="dark" onClick={() => void end()} loading={ending}>
-              End and see results
-            </Button>
-          </>
-        }
-      >
-        <p className="text-ink-600">You have answered {score.answered} of {s.total} words. Words you have not answered will not count.</p>
-      </Modal>
+        mode="study"
+        answered={score.answered}
+        total={s.total}
+        busy={leaving}
+        onEnd={() => void end()}
+        onWithdraw={() => void withdraw()}
+      />
     </>
   );
 }

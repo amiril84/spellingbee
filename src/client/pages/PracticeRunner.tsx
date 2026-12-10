@@ -1,4 +1,4 @@
-import { BookOpen, Keyboard, Mic, Volume2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, Keyboard, Mic, Volume2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import type { AnswerResponse, Method, SessionState } from '../../shared/api';
@@ -10,6 +10,20 @@ import { useAuth } from '../lib/auth';
 import { initAudioContext, micErrorMessage } from '../lib/recorder';
 import { ExamSession } from './ExamSession';
 import { StudySession } from './StudySession';
+
+function IntroBar({ onLeave, label, busy }: { onLeave: () => void; label: string; busy: boolean }) {
+  return (
+    <div className="mx-auto flex max-w-2xl items-center px-4 pt-4">
+      <button
+        onClick={onLeave}
+        disabled={busy}
+        className="inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-ink-500 hover:bg-cream-200 hover:text-ink-900 disabled:opacity-50"
+      >
+        {busy ? <Spinner className="size-4" /> : <ArrowLeft className="size-4" />} {label}
+      </button>
+    </div>
+  );
+}
 
 type Phase = 'loading' | 'tutorial' | 'mic' | 'start' | 'run' | 'error';
 const MIC_OK = 'sb_mic_ok';
@@ -27,6 +41,7 @@ export default function PracticeRunner() {
   const [dontShow, setDontShow] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [leavingIntro, setLeavingIntro] = useState(false);
 
   const afterTutorial = useCallback((m: Method) => {
     if (m === 'speak' && !localStorage.getItem(MIC_OK)) setPhase('mic');
@@ -69,6 +84,20 @@ export default function PracticeRunner() {
     },
     [id, nav],
   );
+
+  const withdraw = useCallback(async () => {
+    try {
+      await api(`/sessions/${id}/withdraw`, { method: 'POST' });
+    } catch (e) {
+      // already ended (e.g. the last answer finished it): show the results instead
+      if (e instanceof ApiError && e.code === 'session_closed') {
+        nav(`/sessions/${id}`, { replace: true });
+        return;
+      }
+      throw e;
+    }
+    nav('/home', { replace: true });
+  }, [id, nav]);
 
   const changeMethod = (m: Method) => {
     if (m === 'speak' && voiceBlocked) return;
@@ -128,40 +157,62 @@ export default function PracticeRunner() {
     );
 
   const s = st.session;
+  // A brand-new session is withdrawn; one with answers already is kept to continue later.
+  const hasProgress = st.currentIndex > 0 || (st.word?.listensUsed ?? 0) > 0;
+  const leave = async () => {
+    if (hasProgress) {
+      nav('/home');
+      return;
+    }
+    setLeavingIntro(true);
+    try {
+      await withdraw();
+    } catch {
+      setLeavingIntro(false);
+    }
+  };
+  const bar = <IntroBar onLeave={() => void leave()} label={hasProgress ? 'Back to home' : 'Cancel'} busy={leavingIntro} />;
 
   if (phase === 'tutorial')
     return (
-      <HowToAnswer
-        mode={s.mode}
-        method={method}
-        timing={st.timing}
-        dontShowAgain={dontShow}
-        setDontShowAgain={setDontShow}
-        onDone={() => {
-          if (dontShow) void updatePrefs({ skipTutorial: true }).catch(() => undefined);
-          afterTutorial(method);
-        }}
-      />
+      <>
+        {bar}
+        <HowToAnswer
+          mode={s.mode}
+          method={method}
+          timing={st.timing}
+          dontShowAgain={dontShow}
+          setDontShowAgain={setDontShow}
+          onDone={() => {
+            if (dontShow) void updatePrefs({ skipTutorial: true }).catch(() => undefined);
+            afterTutorial(method);
+          }}
+        />
+      </>
     );
 
   if (phase === 'mic')
     return (
-      <MicCheck
-        onOk={() => {
-          localStorage.setItem(MIC_OK, '1');
-          setPhase('start');
-        }}
-        onUseTyping={() => {
-          setMethod('type');
-          setPhase('start');
-        }}
-      />
+      <>
+        {bar}
+        <MicCheck
+          onOk={() => {
+            localStorage.setItem(MIC_OK, '1');
+            setPhase('start');
+          }}
+          onUseTyping={() => {
+            setMethod('type');
+            setPhase('start');
+          }}
+        />
+      </>
     );
 
   if (phase === 'start') {
     if (s.mode === 'exam')
       return (
         <>
+          {bar}
           {err && (
             <div className="mx-auto max-w-lg px-4 pt-6">
               <Alert tone="berry">{err}</Alert>
@@ -172,47 +223,50 @@ export default function PracticeRunner() {
       );
     const resuming = !fresh && st.currentIndex > 0;
     return (
-      <div className="mx-auto max-w-lg px-4 py-10 sm:py-14">
-        <Card className="p-6 sm:p-8">
-          <div className="grid size-14 place-items-center rounded-2xl bg-sky-500 text-white">
-            <BookOpen className="size-7" />
-          </div>
-          <h1 className="mt-5 font-display text-2xl font-bold">{resuming ? 'Continue your study session' : 'Study mode'}</h1>
-          <p className="mt-1 text-ink-600">
-            {resuming ? `You are on word ${st.currentIndex + 1} of ${s.total}.` : `${s.total} words. No timer, so take your time.`}
-          </p>
-          <ul className="mt-4 space-y-3 text-ink-700">
-            <li className="flex gap-3">
-              <Volume2 className="mt-0.5 size-5 shrink-0 text-ink-400" />
-              <span>
-                Press <strong>Listen</strong> to hear the word. You can listen <strong>up to {st.timing.studyMaxListens} times</strong> per word.
-              </span>
-            </li>
-            <li className="flex gap-3">
-              {method === 'speak' ? <Mic className="mt-0.5 size-5 shrink-0 text-ink-400" /> : <Keyboard className="mt-0.5 size-5 shrink-0 text-ink-400" />}
-              {method === 'speak' ? 'Record your answer: say the word, spell it, say it again. Then submit.' : 'Type the spelling and press Submit.'}
-            </li>
-            <li className="flex gap-3">
-              <BookOpen className="mt-0.5 size-5 shrink-0 text-ink-400" />
-              You see your score and the correct spelling straight after each word.
-            </li>
-          </ul>
-          {err && (
-            <Alert tone="berry" className="mt-4">
-              {err}
-            </Alert>
-          )}
-          <Button size="xl" className="mt-6 w-full" onClick={() => void start()} loading={starting}>
-            {resuming ? 'Continue' : 'Start'}
-          </Button>
-        </Card>
-      </div>
+      <>
+        {bar}
+        <div className="mx-auto max-w-lg px-4 py-6 sm:py-10">
+          <Card className="p-6 sm:p-8">
+            <div className="grid size-14 place-items-center rounded-2xl bg-sky-500 text-white">
+              <BookOpen className="size-7" />
+            </div>
+            <h1 className="mt-5 font-display text-2xl font-bold">{resuming ? 'Continue your study session' : 'Study mode'}</h1>
+            <p className="mt-1 text-ink-600">
+              {resuming ? `You are on word ${st.currentIndex + 1} of ${s.total}.` : `${s.total} words. No timer, so take your time.`}
+            </p>
+            <ul className="mt-4 space-y-3 text-ink-700">
+              <li className="flex gap-3">
+                <Volume2 className="mt-0.5 size-5 shrink-0 text-ink-400" />
+                <span>
+                  Press <strong>Listen</strong> to hear the word. You can listen <strong>up to {st.timing.studyMaxListens} times</strong> per word.
+                </span>
+              </li>
+              <li className="flex gap-3">
+                {method === 'speak' ? <Mic className="mt-0.5 size-5 shrink-0 text-ink-400" /> : <Keyboard className="mt-0.5 size-5 shrink-0 text-ink-400" />}
+                {method === 'speak' ? 'Record your answer: say the word, spell it, say it again. Then submit.' : 'Type the spelling and press Submit.'}
+              </li>
+              <li className="flex gap-3">
+                <BookOpen className="mt-0.5 size-5 shrink-0 text-ink-400" />
+                You see your score and the correct spelling straight after each word.
+              </li>
+            </ul>
+            {err && (
+              <Alert tone="berry" className="mt-4">
+                {err}
+              </Alert>
+            )}
+            <Button size="xl" className="mt-6 w-full" onClick={() => void start()} loading={starting}>
+              {resuming ? 'Continue' : 'Start'}
+            </Button>
+          </Card>
+        </div>
+      </>
     );
   }
 
   return s.mode === 'study' ? (
-    <StudySession initial={st} method={method} setMethod={changeMethod} canUseVoice={!voiceBlocked} onFinish={finish} />
+    <StudySession initial={st} method={method} setMethod={changeMethod} canUseVoice={!voiceBlocked} onFinish={finish} onWithdraw={withdraw} />
   ) : (
-    <ExamSession initial={st} method={method} setMethod={changeMethod} onFinish={finish} />
+    <ExamSession initial={st} method={method} setMethod={changeMethod} onFinish={finish} onWithdraw={withdraw} />
   );
 }

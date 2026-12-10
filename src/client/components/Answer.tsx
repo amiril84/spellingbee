@@ -1,5 +1,5 @@
-import { Ear, Keyboard, Mic, RotateCcw, Send, Square } from 'lucide-react';
-import { forwardRef } from 'react';
+import { Ear, Hourglass, Keyboard, Mic, RotateCcw, Send, Square } from 'lucide-react';
+import { forwardRef, useEffect, useState } from 'react';
 import type { useRecorder } from '../lib/useRecorder';
 import { Alert, Button, cx } from './ui';
 
@@ -137,5 +137,42 @@ export function TypingNote({ onUseVoice }: { onUseVoice?: () => void }) {
         )}
       </span>
     </Alert>
+  );
+}
+
+/** Shown while an answer is being scored, so the wait never looks like a hang. */
+export function Checking({ method }: { method: 'speak' | 'type' }) {
+  const [secs, setSecs] = useState(0);
+  useEffect(() => {
+    const t0 = Date.now();
+    const id = window.setInterval(() => setSecs((Date.now() - t0) / 1000), 250);
+    return () => window.clearInterval(id);
+  }, []);
+  const steps =
+    method === 'speak'
+      ? [
+          { at: 0, text: 'Listening to your recording…' },
+          { at: 3, text: 'Checking each letter…' },
+          { at: 6, text: 'Writing your feedback…' },
+          { at: 14, text: 'Almost there, thanks for waiting…' },
+        ]
+      : [
+          { at: 0, text: 'Checking your spelling…' },
+          { at: 2, text: 'Writing your feedback…' },
+          { at: 10, text: 'Almost there, thanks for waiting…' },
+        ];
+  const current = [...steps].reverse().find((s) => secs >= s.at)!;
+  return (
+    <div className="animate-fade-up rounded-2xl bg-honey-50 p-6 text-center ring-1 ring-honey-200" role="status" aria-live="polite">
+      <div className="mx-auto grid size-16 place-items-center rounded-full bg-honey-500 text-ink-900 shadow-pop">
+        <Hourglass className="size-8 animate-hourglass" />
+      </div>
+      <p className="mt-4 font-display text-lg font-bold">Checking your answer</p>
+      <p className="mt-1 text-sm text-ink-600">{current.text}</p>
+      <div className="mx-auto mt-4 h-2 max-w-xs overflow-hidden rounded-full bg-honey-100">
+        <div className="h-full w-2/5 animate-indeterminate rounded-full bg-honey-500" />
+      </div>
+      <p className="mt-3 text-xs text-ink-400">This usually takes {method === 'speak' ? '5–10' : '2–5'} seconds.</p>
+    </div>
   );
 }
