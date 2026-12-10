@@ -20,6 +20,8 @@
   "send_email": [{ "name": "EMAIL" }],
   "routes": [{ "pattern": "spellingbee.masaril.dev", "custom_domain": true }],
   "observability": { "enabled": true },
+  // keep variables set in the dashboard (ADMIN_EMAILS) across deploys
+  "keep_vars": true,
   "vars": {
     "APP_URL": "https://spellingbee.masaril.dev",
     "EMAIL_PROVIDER": "cloudflare",
