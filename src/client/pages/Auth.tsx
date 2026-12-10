@@ -111,7 +111,7 @@ export function SignIn() {
     setErr(null);
     try {
       const r = await api<StartResponse>('/auth/login/start', { body: { email } });
-      const state: VerifyState = { email: email.trim().toLowerCase(), purpose: 'login', devCode: r.devCode };
+      const state: VerifyState = { email: email.trim().toLowerCase(), purpose: r.mode === 'register' ? 'register' : 'login', devCode: r.devCode, notice: r.mode === 'register' ? r.message : undefined };
       nav('/verify', { state });
     } catch (e) {
       setErr((e as ApiError).message);
@@ -188,7 +188,7 @@ export function Verify() {
     setErr(null);
     try {
       const r =
-        st.purpose === 'register'
+        st.purpose === 'register' && st.name
           ? await api<StartResponse>('/auth/register/start', { body: { inviteCode: st.inviteCode ?? '', name: st.name ?? '', email: st.email } })
           : await api<StartResponse>('/auth/login/start', { body: { email: st.email } });
       setInfo('A new code is on its way. Codes sent earlier no longer work.');
@@ -239,6 +239,15 @@ export function Verify() {
             className="h-16 w-full rounded-2xl bg-white text-center font-mono text-3xl tracking-[0.5em] ring-1 ring-cream-300 ring-inset placeholder:text-cream-300 focus:ring-2 focus:ring-honey-500 focus:outline-none"
             aria-describedby="otp-help"
           />
+          {st.purpose === 'login' && (
+            <p className="mt-3 rounded-xl bg-cream-100 p-3 text-sm text-ink-600">
+              No email? You might not have an account yet.{' '}
+              <Link to="/register" className="font-semibold text-ink-900 underline decoration-honey-500 decoration-2 underline-offset-4">
+                Register with your invite code
+              </Link>
+              .
+            </p>
+          )}
           <p id="otp-help" className="mt-2 text-sm text-ink-400">
             Can't find it? Check your spam or promotions folder. Still nothing after a few minutes? Ask the person who invited you for a sign-in code.
           </p>

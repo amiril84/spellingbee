@@ -157,7 +157,12 @@ auth.post('/login/start', async (c) => {
   const user = await c.env.DB.prepare('SELECT name FROM users WHERE email=?').bind(email).first<{ name: string }>();
   let devCode: string | undefined;
   if (user) devCode = await issueOtp(c.env, { email, purpose: 'login', ipHash, name: user.name });
-  else
+  else if (isAdminEmail(c.env, email)) {
+    // An organiser signing in before registering: send a registration code straight away.
+    const name = email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase()).slice(0, 60) || 'Admin';
+    devCode = await issueOtp(c.env, { email, purpose: 'register', ipHash, inviteId: null, pendingName: name });
+    return c.json({ ok: true, mode: 'register', message: "You don't have an account yet, so we sent you a code to create it.", devCode });
+  } else
     await c.env.DB.prepare('INSERT INTO otp_codes (id,email,purpose,code_hash,attempts,expires_at,consumed_at,ip_hash,created_at) VALUES (?,?,?,?,0,?,?,?,?)')
       .bind(randomId(), email, 'login', 'none', now(), now(), ipHash, now())
       .run(); // keeps rate limiting identical for unknown emails
