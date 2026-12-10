@@ -13,7 +13,7 @@
     {
       "binding": "DB",
       "database_name": "spellingbee-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "aaccae89-6777-4f51-88db-7333f85fb699",
       "migrations_dir": "migrations"
     }
   ],
@@ -23,7 +23,7 @@
   "vars": {
     "APP_URL": "https://spellingbee.masaril.dev",
     "EMAIL_PROVIDER": "cloudflare",
-    "EMAIL_FROM": "noreply@masaril.dev",
+    "EMAIL_FROM": "noreply@mail.masaril.dev",
     "EMAIL_FROM_NAME": "Spelling Bee Coach",
     "GEMINI_MODEL": "gemini-4-hydrogen",
     "CLAUDE_MODEL": "claude-sonnet-5-5",

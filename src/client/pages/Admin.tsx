@@ -278,6 +278,52 @@ function Invites() {
   );
 }
 
+function SignInCode() {
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [res, setRes] = useState<{ code: string; purpose: string; name: string | null } | null>(null);
+  const issue = async () => {
+    setBusy(true);
+    setErr(null);
+    setRes(null);
+    try {
+      setRes(await api<{ code: string; purpose: string; name: string | null }>('/admin/otp', { body: { email: email.trim() } }));
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : 'Could not create a code.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card className="p-5">
+      <h2 className="font-display text-lg font-bold">Sign-in code for a tester</h2>
+      <p className="text-sm text-ink-500">If a tester's email does not arrive, create a fresh code here and send it to them (for example on WhatsApp). The code works for 10 minutes and replaces any earlier code.</p>
+      <form
+        className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (email.trim()) void issue();
+        }}
+      >
+        <Field label="Tester's email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="flex-1" />
+        <Button type="submit" loading={busy} disabled={!email.trim()}>
+          Create code
+        </Button>
+      </form>
+      {err && <Alert tone="berry" className="mt-3">{err}</Alert>}
+      {res && (
+        <div className="mt-3 rounded-xl bg-honey-50 p-4 ring-1 ring-honey-200">
+          <p className="font-mono text-3xl font-bold tracking-[0.3em]">{res.code}</p>
+          <p className="mt-1 text-sm text-ink-600">
+            {res.purpose === 'register' ? 'Finishes the registration' : 'Signs in'} {res.name ? `for ${res.name}` : ''}. They type it on the “Check your email” page.
+          </p>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function Users() {
   const [users, setUsers] = useState<UserRow[] | null>(null);
   useEffect(() => {
@@ -287,6 +333,8 @@ function Users() {
   }, []);
   if (!users) return <Skeleton className="h-60" />;
   return (
+    <div className="space-y-4">
+    <SignInCode />
     <Card className="overflow-x-auto">
       <table className="w-full min-w-[640px] text-sm">
         <thead className="bg-cream-50 text-left text-ink-500">
@@ -320,5 +368,6 @@ function Users() {
         </tbody>
       </table>
     </Card>
+    </div>
   );
 }

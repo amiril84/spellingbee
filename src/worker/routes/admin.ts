@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { inviteCode, randomId } from '../lib/crypto';
-import { fail, now, startOfDayWib } from '../lib/http';
+import { inviteCode, randomId, sha256Hex } from '../lib/crypto';
+import { clientIp, fail, now, startOfDayWib } from '../lib/http';
+import { issueOtp } from './auth';
 import { WORD_BY_ID } from '../lib/words';
 
 export const admin = new Hono<AppEnv>();
@@ -41,6 +42,32 @@ admin.patch('/invites/:id', async (c) => {
   if (!body.success) fail(400, 'bad_input', 'Invalid change.');
   await c.env.DB.prepare('UPDATE invites SET disabled=? WHERE id=?').bind(body.data!.disabled ? 1 : 0, c.req.param('id')).run();
   return c.json({ ok: true });
+});
+
+/** Fallback when an email does not arrive: issue a fresh sign-in code and show it to the admin. */
+admin.post('/otp', async (c) => {
+  const body = z.object({ email: z.string().trim().toLowerCase().email().max(200) }).safeParse(await c.req.json().catch(() => ({})));
+  if (!body.success) fail(400, 'bad_input', 'Please enter a valid email address.');
+  const email = body.data!.email;
+  const db = c.env.DB;
+  const user = await db.prepare('SELECT id, name FROM users WHERE email=?').bind(email).first<{ id: string; name: string }>();
+  const pending = await db
+    .prepare("SELECT purpose, invite_id, pending_name FROM otp_codes WHERE email=? AND purpose IN ('register','login') ORDER BY created_at DESC LIMIT 1")
+    .bind(email)
+    .first<{ purpose: 'register' | 'login'; invite_id: string | null; pending_name: string | null }>();
+  let purpose: 'register' | 'login';
+  if (user) purpose = 'login';
+  else if (pending?.purpose === 'register') purpose = 'register';
+  else fail(404, 'not_found', 'No account or registration for this email yet. Ask them to start registering first, then try again.');
+  const code = await issueOtp(c.env, {
+    email,
+    purpose: purpose!,
+    ipHash: await sha256Hex(clientIp(c)),
+    inviteId: purpose! === 'register' ? pending!.invite_id : null,
+    pendingName: purpose! === 'register' ? pending!.pending_name : null,
+    deliver: false,
+  });
+  return c.json({ ok: true, code, purpose: purpose!, name: user?.name ?? pending?.pending_name ?? null, expiresInMinutes: 10 });
 });
 
 admin.get('/users', async (c) => {

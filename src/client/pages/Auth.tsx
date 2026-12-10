@@ -240,7 +240,7 @@ export function Verify() {
             aria-describedby="otp-help"
           />
           <p id="otp-help" className="mt-2 text-sm text-ink-400">
-            Can't find it? Check your spam or promotions folder.
+            Can't find it? Check your spam or promotions folder. Still nothing after a few minutes? Ask the person who invited you for a sign-in code.
           </p>
           {err && <Alert tone="berry" className="mt-4">{err}</Alert>}
           <Button type="submit" size="lg" className="mt-5 w-full" loading={busy} disabled={code.length !== 6}>

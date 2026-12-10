@@ -50,7 +50,7 @@ async function rateLimit(env: Env, email: string, ipHash: string) {
 /** Create a code, invalidate older ones, send the email. Returns the code only in local dev mode. */
 export async function issueOtp(
   env: Env,
-  opts: { email: string; purpose: 'register' | 'login' | 'delete'; ipHash: string; inviteId?: string | null; pendingName?: string | null; name?: string },
+  opts: { email: string; purpose: 'register' | 'login' | 'delete'; ipHash: string; inviteId?: string | null; pendingName?: string | null; name?: string; deliver?: boolean },
 ): Promise<string | undefined> {
   const code = randomDigits(6);
   const hash = await hmacHex(otpSecret(env), `${opts.email}:${code}`);
@@ -60,12 +60,15 @@ export async function issueOtp(
       'INSERT INTO otp_codes (id,email,purpose,code_hash,invite_id,pending_name,attempts,expires_at,consumed_at,ip_hash,created_at) VALUES (?,?,?,?,?,?,0,?,NULL,?,?)',
     ).bind(randomId(), opts.email, opts.purpose, hash, opts.inviteId ?? null, opts.pendingName ?? null, now() + OTP_TTL, opts.ipHash, now()),
   ]);
+  // Admin fallback: the code is handed to the organiser instead of being emailed.
+  if (opts.deliver === false) return code;
   const msg = otpEmail(env, code, opts.purpose, opts.name ?? opts.pendingName ?? undefined);
   try {
     await sendEmail(env, { ...msg, to: opts.email });
   } catch (e) {
     console.error('email send failed', String(e));
-    if (env.DEV_SHOW_OTP !== '1') fail(502, 'email_failed', 'We could not send the email right now. Please try again in a minute.');
+    // Sign-in still works: the organiser can issue the code from the admin page.
+    if (opts.purpose === 'delete' && env.DEV_SHOW_OTP !== '1') fail(502, 'email_failed', 'We could not send the email right now. Please try again in a minute.');
   }
   return env.DEV_SHOW_OTP === '1' ? code : undefined;
 }
