@@ -1,0 +1,37 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "spellingbee",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "spellingbee-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "send_email": [{ "name": "EMAIL" }],
+  "routes": [{ "pattern": "spellingbee.masaril.dev", "custom_domain": true }],
+  "observability": { "enabled": true },
+  "vars": {
+    "APP_URL": "https://spellingbee.masaril.dev",
+    "EMAIL_PROVIDER": "cloudflare",
+    "EMAIL_FROM": "noreply@masaril.dev",
+    "EMAIL_FROM_NAME": "Spelling Bee Coach",
+    "GEMINI_MODEL": "gemini-4-hydrogen",
+    "CLAUDE_MODEL": "claude-sonnet-5-5",
+    "EXAM_READ_COUNT": "2",
+    "EXAM_GAP_SECONDS": "3",
+    "EXAM_ANSWER_SECONDS": "45",
+    "STUDY_MAX_LISTENS": "2",
+    "MAX_RECORDING_SECONDS": "60",
+    "DAILY_AI_LIMIT": "150"
+  }
+}
