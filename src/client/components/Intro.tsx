@@ -8,7 +8,7 @@ import { Alert, Button, Card, cx } from './ui';
 const EXAMINER_CLIP = '/audio/tutorial/examiner-necessary.mp3';
 const SPELLER_CLIP = '/audio/tutorial/speller-necessary.mp3';
 // where each part of the speller's answer starts, as a share of the clip
-const SPELLER_MARKS = { spell: 0.16, again: 0.84 };
+const SPELLER_MARKS = { spell: 0.2, again: 0.86 }; // measured: letters start 1.36 s, repeat 5.52 s of 6.4 s
 
 type Step = 'idle' | 'examiner' | 'say' | 'spell' | 'again' | 'submit';
 
