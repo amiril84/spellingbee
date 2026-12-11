@@ -11,6 +11,41 @@
 
 ---
 
+## FOR THE `video-explainer-creator` SKILL: STYLE OVERRIDE
+
+> Jika memakai skill `video-explainer-creator`, salin juga bagian ini, letakkan **sebelum** bagian
+> PROMPT. Tanpa bagian ini skill memakai gaya bawaannya: latar biru navy dan font Poppins.
+
+**Do not use the house style (navy / yellow / teal, Poppins).** This is my own app, Spelling Bee
+Coach, and I own its design. So the rule "never reproduce exact UIs" does not apply here: reproduce
+the real UI from the attached screenshots as faithfully as possible. Brand style for this video:
+
+| House-style role | Replace with | Hex |
+|---|---|---|
+| Background (`NAVY`) | Cream page background with a faint dot grid (1 px dots every 22 px, ink at 3.5% opacity) | `#FBF7EE` |
+| Attention (`YELLOW`) | Honey | `#F5B70A` |
+| Main / success (`TEAL`) | Leaf green | `#2F9E5B` |
+| Panel (`PANEL`) | White cards, 1 px outline `#F4ECD9`, radius 20 px, soft shadow | `#FFFFFF` |
+| Mid (`MID`) | Cream | `#F4ECD9` (lines and inactive parts `#E9DCBD`) |
+| Slate (`SLATE`) | Grey ink | `#7C8292` |
+| Text | Dark ink on cream and inside white cards; never white text on cream | `#1F2430` |
+| Recording / wrong | Berry red | `#D64545` |
+| Caption pill | White pill, outline `#E9DCBD`, dark ink text (not a navy pill) | `#FFFFFF` |
+| End card only | Dark ink card with a honey hex pattern, cream and honey text | `#1F2430` |
+
+**Production notes:**
+- **Font:** **Nunito** (rounded, like the app's SF Pro Rounded). Set `FONT_FAMILY=Nunito` and install
+  Nunito instead of Poppins.
+- **Colours:** in production, change the colour constants in `engine.py` (`NAVY`, `YELLOW`, `TEAL`,
+  `PANEL`, `MID`, `SLATE`) to the values above. Then check every frame: no navy or teal anywhere.
+- **Show the real app:** use the attached screenshots as the hero object, cropped and animated,
+  instead of a simplified look-alike.
+- **No characters:** do not generate people or characters; the app screens carry the story. In the
+  interview, answer the Style question with "brand colours above" and the image-assets question
+  with "yes, I have assets: the attached screenshots".
+
+---
+
 ## PROMPT
 
 Create a **10-second animated product explainer video** for a web app called **Spelling Bee Coach**.
